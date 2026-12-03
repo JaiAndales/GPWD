@@ -251,6 +251,10 @@ function memberSince(member) {
   return paidYears.length ? String(Math.min(...paidYears)) : "Not recorded";
 }
 
+function normalizeMemberName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
 function statusPill(status, automatic = false) {
   const className = status === "Active" ? "status-active" : "status-inactive";
   const label = automatic ? "Inactive · auto" : status;
@@ -551,6 +555,13 @@ function openMemberModal(member = null) {
     }
     const formData = new FormData(event.currentTarget);
     const values = Object.fromEntries(formData.entries());
+    const duplicate = members.find((item) => item.id !== id && normalizeMemberName(item.name) === normalizeMemberName(values.name));
+    if (duplicate) {
+      const error = document.getElementById("formError");
+      error.textContent = `A member named "${duplicate.name}" is already registered. Check the existing record instead of adding a duplicate.`;
+      error.classList.add("show");
+      return;
+    }
     const nextMembershipFee = editing ? membershipFeeFor(member) : { paid: true, date: localDateString(), recordedBy: dutySession.name };
     if (values.birthDate > new Date().toISOString().slice(0, 10)) {
       const error = document.getElementById("formError");

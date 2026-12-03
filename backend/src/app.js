@@ -40,6 +40,10 @@ function memberFingerprint(member) {
   });
 }
 
+function normalizeMemberName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
 function safeEqual(left, right) {
   const leftBuffer = Buffer.from(String(left));
   const rightBuffer = Buffer.from(String(right));
@@ -249,6 +253,20 @@ app.put("/api/admin/registry", requireAdmin, async (request, response, next) => 
     for (const member of request.body.members) {
       if (!member.id || !member.name || !member.birthDate || !member.sex || !member.disability || !member.status) {
         return response.status(400).json({ error: "Every member must have name, date of birth, sex, disability, and status." });
+      }
+    }
+
+    const existingMembersById = new Map(registry.members.map((member) => [member.id, member]));
+    const changedOrNewMembers = request.body.members.filter((member) => {
+      const existing = existingMembersById.get(member.id);
+      return !existing || normalizeMemberName(existing.name) !== normalizeMemberName(member.name);
+    });
+    for (const member of changedOrNewMembers) {
+      const duplicate = request.body.members.find((other) =>
+        other.id !== member.id && normalizeMemberName(other.name) === normalizeMemberName(member.name)
+      );
+      if (duplicate) {
+        return response.status(409).json({ error: `A member named "${duplicate.name}" is already registered. Check the existing record instead of adding a duplicate.` });
       }
     }
 
