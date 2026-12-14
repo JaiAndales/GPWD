@@ -129,3 +129,15 @@ export async function writeRegistry(registry) {
 
   if (operations.length) await sql.transaction(operations);
 }
+
+export async function writeDutySession(dutySession, activityEntry) {
+  const sql = getDatabase();
+  await sql.transaction([
+    sql`INSERT INTO pwd_duty_sessions (duty_date, staff_name)
+      VALUES (${dutySession.date}, ${dutySession.name})
+      ON CONFLICT (duty_date) DO UPDATE SET staff_name = EXCLUDED.staff_name, updated_at = NOW()`,
+    sql`INSERT INTO pwd_activity_log (entry_id, occurred_at, actor, action, member_name, member_id, details)
+      VALUES (${activityEntry.id}, ${activityEntry.timestamp}, ${activityEntry.actor}, ${activityEntry.action}, ${activityEntry.memberName}, ${activityEntry.memberId || ""}, ${activityEntry.details})
+      ON CONFLICT (entry_id) DO NOTHING`,
+  ]);
+}

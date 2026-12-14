@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import cors from "cors";
 import express from "express";
-import { readRegistry, writeRegistry } from "./registryStore.js";
+import { readRegistry, writeDutySession, writeRegistry } from "./registryStore.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:3001";
@@ -225,7 +225,7 @@ app.post("/api/admin/duty", requireAdmin, async (request, response, next) => {
     const previousName = registry.dutySession?.date === localDateString() ? registry.dutySession.name : "";
     registry.dutySession = { date: localDateString(), name };
     registry.activityEntries = appendDutyActivity(registry, name, previousName);
-    await writeRegistry(registry);
+    await writeDutySession(registry.dutySession, registry.activityEntries[0]);
     response.json({ dutySession: registry.dutySession, activityEntries: registry.activityEntries });
   } catch (error) {
     next(error);
