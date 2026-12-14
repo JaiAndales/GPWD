@@ -655,18 +655,17 @@ function editPayment(member, year) {
       return;
     }
     const updatedPayment = values.status === "paid" ? { paid: true, date: values.date, recordedBy: dutySession.name } : { paid: false, date: "", recordedBy: "" };
-    const changed = payment.paid !== updatedPayment.paid || payment.date !== updatedPayment.date || payment.recordedBy !== updatedPayment.recordedBy;
     const previousMembers = structuredClone(members);
     const previousActivityEntries = structuredClone(activityEntries);
-    member.payments ||= {};
-    member.payments[year] = updatedPayment;
-    if (changed) {
-      const action = !payment.paid && updatedPayment.paid ? "Payment marked paid" : payment.paid && !updatedPayment.paid ? "Payment marked not recorded" : "Payment record updated";
-      const details = updatedPayment.paid ? `${year}: paid ${updatedPayment.date}; received by ${updatedPayment.recordedBy}.` : `${year}: payment marked not recorded.`;
-      recordActivity(action, member, details);
-    }
     try {
-      await saveMembers();
+      const result = await apiRequest("/api/admin/payment", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberId: member.id, year, paid: updatedPayment.paid, date: updatedPayment.date }),
+      });
+      member.payments ||= {};
+      member.payments[year] = result.payment;
+      if (result.activityEntry) activityEntries = [result.activityEntry, ...activityEntries].slice(0, 500);
       closeModal();
       renderPayments();
     } catch (error) {

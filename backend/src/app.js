@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import cors from "cors";
 import express from "express";
-import { readRegistry, writeDutySession, writeRegistry } from "./registryStore.js";
+import { readRegistry, writeDutySession, writePaymentRecord, writeRegistry } from "./registryStore.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:3001";
@@ -16,6 +16,16 @@ app.use(express.json({ limit: "2mb" }));
 function localDateString() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function isValidDateOnly(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function ageAtDate(birthDate) {
@@ -227,6 +237,56 @@ app.post("/api/admin/duty", requireAdmin, async (request, response, next) => {
     registry.activityEntries = appendDutyActivity(registry, name, previousName);
     await writeDutySession(registry.dutySession, registry.activityEntries[0]);
     response.json({ dutySession: registry.dutySession, activityEntries: registry.activityEntries });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/admin/payment", requireAdmin, async (request, response, next) => {
+  try {
+    const registry = await readRegistry(localDateString());
+    if (registry.dutySession?.date !== localDateString() || !registry.dutySession.name) {
+      return response.status(409).json({ error: "Assign today's duty person before making changes.", code: "duty_required" });
+    }
+
+    const memberId = String(request.body?.memberId || "");
+    const year = Number(request.body?.year);
+    const member = registry.members.find((item) => item.id === memberId);
+    if (!member || !Number.isInteger(year) || typeof request.body?.paid !== "boolean") {
+      return response.status(400).json({ error: "Invalid payment record." });
+    }
+    if (ageAtDate(member.birthDate) >= 65) {
+      return response.status(403).json({ error: "Members age 65 and over are read-only." });
+    }
+
+    const date = request.body.paid ? String(request.body.date || "") : "";
+    if (request.body.paid && !isValidDateOnly(date)) {
+      return response.status(400).json({ error: "Enter a valid payment date." });
+    }
+    const payment = {
+      paid: request.body.paid,
+      date,
+      recordedBy: request.body.paid ? registry.dutySession.name : "",
+    };
+    const previousPayment = member.payments?.[year] || { paid: false, date: "", recordedBy: "" };
+    const changed = previousPayment.paid !== payment.paid
+      || previousPayment.date !== payment.date
+      || previousPayment.recordedBy !== payment.recordedBy;
+    let activityEntry = null;
+    if (changed) {
+      activityEntry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        timestamp: new Date().toISOString(),
+        actor: registry.dutySession.name,
+        action: !previousPayment.paid && payment.paid ? "Payment marked paid" : previousPayment.paid && !payment.paid ? "Payment marked not recorded" : "Payment record updated",
+        memberName: member.name,
+        memberId: member.id,
+        details: payment.paid ? `${year}: paid ${payment.date}; received by ${payment.recordedBy}.` : `${year}: payment marked not recorded.`,
+      };
+    }
+
+    await writePaymentRecord(member.id, year, payment, activityEntry);
+    response.json({ payment, activityEntry });
   } catch (error) {
     next(error);
   }

@@ -141,3 +141,19 @@ export async function writeDutySession(dutySession, activityEntry) {
       ON CONFLICT (entry_id) DO NOTHING`,
   ]);
 }
+
+export async function writePaymentRecord(memberId, year, payment, activityEntry) {
+  const sql = getDatabase();
+  const operations = [
+    sql`INSERT INTO pwd_yearly_payments (member_id, payment_year, paid, paid_date, received_by)
+      VALUES (${memberId}, ${year}, ${payment.paid}, ${payment.date || null}, ${payment.recordedBy || ""})
+      ON CONFLICT (member_id, payment_year) DO UPDATE SET paid = EXCLUDED.paid, paid_date = EXCLUDED.paid_date, received_by = EXCLUDED.received_by, updated_at = NOW()`,
+  ];
+
+  if (activityEntry) {
+    operations.push(sql`INSERT INTO pwd_activity_log (entry_id, occurred_at, actor, action, member_name, member_id, details)
+      VALUES (${activityEntry.id}, ${activityEntry.timestamp}, ${activityEntry.actor}, ${activityEntry.action}, ${activityEntry.memberName}, ${activityEntry.memberId || ""}, ${activityEntry.details})`);
+  }
+
+  await sql.transaction(operations);
+}
