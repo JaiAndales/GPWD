@@ -157,3 +157,20 @@ export async function writePaymentRecord(memberId, year, payment, activityEntry)
 
   await sql.transaction(operations);
 }
+
+export async function writeMemberRecord(member, isNew, activityEntry) {
+  const sql = getDatabase();
+  const memberOperation = isNew
+    ? sql`INSERT INTO pwd_members (id, name, birth_date, sex, disability_type, registry_status, purok, created_at, membership_fee_date, membership_fee_recorded_by)
+        VALUES (${member.id}, ${member.name}, ${member.birthDate}, ${member.sex}, ${member.disability}, ${member.status}, ${member.purok}, ${member.createdAt}, ${member.membershipFee.date}, ${member.membershipFee.recordedBy})`
+    : sql`UPDATE pwd_members SET name = ${member.name}, birth_date = ${member.birthDate}, sex = ${member.sex}, disability_type = ${member.disability}, registry_status = ${member.status}, purok = ${member.purok}, updated_at = NOW()
+        WHERE id = ${member.id}`;
+  const operations = [memberOperation];
+
+  if (activityEntry) {
+    operations.push(sql`INSERT INTO pwd_activity_log (entry_id, occurred_at, actor, action, member_name, member_id, details)
+      VALUES (${activityEntry.id}, ${activityEntry.timestamp}, ${activityEntry.actor}, ${activityEntry.action}, ${activityEntry.memberName}, ${activityEntry.memberId || ""}, ${activityEntry.details})`);
+  }
+
+  await sql.transaction(operations);
+}

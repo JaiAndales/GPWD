@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import cors from "cors";
 import express from "express";
-import { readRegistry, writeDutySession, writePaymentRecord, writeRegistry } from "./registryStore.js";
+import { readRegistry, writeDutySession, writeMemberRecord, writePaymentRecord, writeRegistry } from "./registryStore.js";
 
 const app = express();
 const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:3001";
@@ -237,6 +237,74 @@ app.post("/api/admin/duty", requireAdmin, async (request, response, next) => {
     registry.activityEntries = appendDutyActivity(registry, name, previousName);
     await writeDutySession(registry.dutySession, registry.activityEntries[0]);
     response.json({ dutySession: registry.dutySession, activityEntries: registry.activityEntries });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/admin/member", requireAdmin, async (request, response, next) => {
+  try {
+    const registry = await readRegistry(localDateString());
+    if (registry.dutySession?.date !== localDateString() || !registry.dutySession.name) {
+      return response.status(409).json({ error: "Assign today's duty person before making changes.", code: "duty_required" });
+    }
+
+    const input = request.body?.member || {};
+    const member = {
+      id: String(input.id || "").trim(),
+      name: String(input.name || "").trim().replace(/\s+/g, " "),
+      birthDate: String(input.birthDate || ""),
+      sex: String(input.sex || ""),
+      disability: String(input.disability || ""),
+      status: String(input.status || ""),
+      purok: String(input.purok || ""),
+    };
+    if (!member.id || !member.name || !isValidDateOnly(member.birthDate) || !member.sex || !member.disability || !member.status || !member.purok) {
+      return response.status(400).json({ error: "Enter valid member details for every required field." });
+    }
+    if (member.birthDate > localDateString()) {
+      return response.status(400).json({ error: "Date of birth cannot be in the future." });
+    }
+
+    const existing = registry.members.find((item) => item.id === member.id);
+    if (existing && ageAtDate(existing.birthDate) >= 65) {
+      return response.status(403).json({ error: "Members age 65 and over are read-only." });
+    }
+    if (!existing && registry.members.length >= 10000) {
+      return response.status(409).json({ error: "The registry has reached its member limit." });
+    }
+    const duplicate = registry.members.find((item) => item.id !== member.id && normalizeMemberName(item.name) === normalizeMemberName(member.name));
+    if (duplicate) {
+      return response.status(409).json({ error: `A member named "${duplicate.name}" is already registered.` });
+    }
+
+    const changedFields = existing
+      ? ["name", "birthDate", "sex", "disability", "status", "purok"].filter((field) => existing[field] !== member[field])
+      : [];
+    if (existing) {
+      member.createdAt = existing.createdAt;
+      member.membershipFee = existing.membershipFee;
+      member.payments = existing.payments;
+    } else {
+      member.createdAt = localDateString();
+      member.membershipFee = { paid: true, date: localDateString(), recordedBy: registry.dutySession.name };
+      member.payments = {};
+    }
+
+    const activityEntry = !existing || changedFields.length ? {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      timestamp: new Date().toISOString(),
+      actor: registry.dutySession.name,
+      action: existing ? "Member updated" : "Member added",
+      memberName: member.name,
+      memberId: member.id,
+      details: existing
+        ? `Updated: ${changedFields.join(", ")}.`
+        : `Added as ${member.status}; disability: ${member.disability}; Purok: ${member.purok}; 20.00 membership fee paid by ${registry.dutySession.name}.`,
+    } : null;
+
+    await writeMemberRecord(member, !existing, activityEntry);
+    response.json({ member, activityEntry });
   } catch (error) {
     next(error);
   }

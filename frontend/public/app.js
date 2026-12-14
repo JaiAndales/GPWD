@@ -35,14 +35,6 @@ async function apiRequest(path, options = {}) {
   return result;
 }
 
-async function saveMembers() {
-  await apiRequest("/api/admin/registry", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ members, activityEntries }),
-  });
-}
-
 function loadActivityEntries() {
   try {
     return JSON.parse(localStorage.getItem(activityStorageKey) || "[]");
@@ -562,32 +554,24 @@ function openMemberModal(member = null) {
       error.classList.add("show");
       return;
     }
-    const nextMembershipFee = editing ? membershipFeeFor(member) : { paid: true, date: localDateString(), recordedBy: dutySession.name };
     if (values.birthDate > new Date().toISOString().slice(0, 10)) {
       const error = document.getElementById("formError");
       error.textContent = "Date of birth cannot be in the future.";
       error.classList.add("show");
       return;
     }
-    const previousMembers = structuredClone(members);
-    const previousActivityEntries = structuredClone(activityEntries);
-    if (editing) {
-      const changedFields = ["name", "birthDate", "sex", "disability", "status", "purok"].filter((field) => member[field] !== values[field]);
-      Object.assign(member, values);
-      member.membershipFee = nextMembershipFee;
-      if (changedFields.length) recordActivity("Member updated", member, `Updated: ${changedFields.join(", ")}.`);
-    } else {
-      const addedMember = { ...values, createdAt: localDateString(), membershipFee: nextMembershipFee, payments: {} };
-      members.push(addedMember);
-      recordActivity("Member added", addedMember, `Added as ${addedMember.status}; disability: ${addedMember.disability}; Purok: ${addedMember.purok}; ${formatCurrency(MEMBERSHIP_FEE)} membership fee paid by ${dutySession.name}.`);
-    }
     try {
-      await saveMembers();
+      const result = await apiRequest("/api/admin/member", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ member: { id, ...values } }),
+      });
+      if (editing) Object.assign(member, result.member);
+      else members.push(result.member);
+      if (result.activityEntry) activityEntries = [result.activityEntry, ...activityEntries].slice(0, 500);
       closeModal();
       render();
     } catch (error) {
-      members = previousMembers;
-      activityEntries = previousActivityEntries;
       const formError = document.getElementById("formError");
       formError.textContent = error.message;
       formError.classList.add("show");
