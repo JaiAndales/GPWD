@@ -193,9 +193,10 @@ app.post("/api/public/payment-lookup", (request, response, next) => {
 
 app.get("/api/admin/registry", requireAdmin, async (request, response, next) => {
   try {
-    const registry = await readRegistry(request.query.date || localDateString());
-    const dutySession = registry.dutySession?.date === (request.query.date || localDateString()) ? registry.dutySession : null;
-    response.json({ members: registry.members, activityEntries: registry.activityEntries, dutySession });
+    const today = localDateString();
+    const registry = await readRegistry(today);
+    const dutySession = registry.dutySession?.date === today ? registry.dutySession : null;
+    response.json({ today, members: registry.members, activityEntries: registry.activityEntries, dutySession });
   } catch (error) {
     next(error);
   }
@@ -228,7 +229,7 @@ app.post("/api/admin/registry/import", requireAdmin, async (request, response, n
     }
     imported.activityEntries = imported.activityEntries.slice(0, 500);
     await writeRegistry(imported);
-    response.json({ members: imported.members, activityEntries: imported.activityEntries, dutySession: imported.dutySession });
+    response.json({ today: localDateString(), members: imported.members, activityEntries: imported.activityEntries, dutySession: imported.dutySession });
   } catch (error) {
     next(error);
   }
@@ -243,7 +244,7 @@ app.post("/api/admin/duty", requireAdmin, async (request, response, next) => {
     registry.dutySession = { date: localDateString(), name };
     registry.activityEntries = appendDutyActivity(registry, name, previousName);
     await writeDutySession(registry.dutySession, registry.activityEntries[0]);
-    response.json({ dutySession: registry.dutySession, activityEntries: registry.activityEntries });
+    response.json({ today: registry.dutySession.date, dutySession: registry.dutySession, activityEntries: registry.activityEntries });
   } catch (error) {
     next(error);
   }

@@ -6,6 +6,7 @@ const disabilityTypes = ["Speech and Language Impairment", "Physical Disability"
 let members = [];
 let activityEntries = [];
 let dutySession = null;
+let businessDate = "";
 let isAdminAuthenticated = false;
 let adminUsername = "";
 let activeView = "public";
@@ -53,7 +54,8 @@ function loadLegacyDutySession() {
 }
 
 async function loadAdminRegistry() {
-  const registry = await apiRequest(`/api/admin/registry?date=${encodeURIComponent(localDateString())}`);
+  const registry = await apiRequest("/api/admin/registry");
+  businessDate = registry.today || localDateString();
   members = registry.members || [];
   activityEntries = registry.activityEntries || [];
   dutySession = registry.dutySession || null;
@@ -70,6 +72,7 @@ async function loadAdminRegistry() {
     members = imported.members || [];
     activityEntries = imported.activityEntries || [];
     dutySession = imported.dutySession || null;
+    businessDate = imported.today || businessDate;
     localStorage.removeItem("gunob-pwd-members");
     localStorage.removeItem(activityStorageKey);
     localStorage.removeItem(dutyStorageKey);
@@ -89,13 +92,14 @@ async function initializeApp() {
     members = [];
     activityEntries = [];
     dutySession = null;
+    businessDate = "";
     activeView = "public";
   }
   render();
 }
 
 function hasDutyToday() {
-  return dutySession?.date === localDateString() && Boolean(dutySession.name);
+  return dutySession?.date === (businessDate || localDateString()) && Boolean(dutySession.name);
 }
 
 function recordActivity(action, member, details, actor = hasDutyToday() ? dutySession.name : "Administrator") {
@@ -452,8 +456,16 @@ function render() {
 }
 
 function openLoginModal() {
-  modalBackdrop.innerHTML = `<section class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle"><div class="modal-header"><h2 id="loginModalTitle">Admin login</h2><button class="modal-close" type="button" data-action="close-modal" aria-label="Close">×</button></div><form class="modal-form" id="loginForm"><div class="field"><label for="adminUsername">Username</label><input id="adminUsername" name="username" autocomplete="username" required /></div><div class="field"><label for="adminPassword">Password</label><input id="adminPassword" name="password" type="password" autocomplete="current-password" required /></div><div class="form-error" id="formError"></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Log in</button></div></form></section>`;
+  modalBackdrop.innerHTML = `<section class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle"><div class="modal-header"><h2 id="loginModalTitle">Admin login</h2><button class="modal-close" type="button" data-action="close-modal" aria-label="Close">×</button></div><form class="modal-form" id="loginForm"><div class="field"><label for="adminUsername">Username</label><input id="adminUsername" name="username" autocomplete="username" required /></div><div class="field"><label for="adminPassword">Password</label><div class="password-input-wrap"><input id="adminPassword" name="password" type="password" autocomplete="current-password" required /><button class="password-toggle" id="toggleAdminPassword" type="button" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div></div><div class="form-error" id="formError"></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Log in</button></div></form></section>`;
   modalBackdrop.hidden = false;
+  const passwordInput = document.getElementById("adminPassword");
+  const passwordToggle = document.getElementById("toggleAdminPassword");
+  passwordToggle.addEventListener("click", () => {
+    const showPassword = passwordInput.type === "password";
+    passwordInput.type = showPassword ? "text" : "password";
+    passwordToggle.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
+    passwordToggle.setAttribute("aria-pressed", String(showPassword));
+  });
   document.getElementById("adminUsername").focus();
   document.getElementById("loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -480,6 +492,7 @@ function openLoginModal() {
         members = [];
         activityEntries = [];
         dutySession = null;
+        businessDate = "";
         activeView = "public";
         render();
       }
@@ -500,6 +513,7 @@ async function logoutAdmin() {
     members = [];
     activityEntries = [];
     dutySession = null;
+    businessDate = "";
     activeView = "public";
     render();
   }
@@ -608,6 +622,7 @@ function openDutyModal() {
         body: JSON.stringify({ name }),
       });
       dutySession = result.dutySession;
+      businessDate = result.today || result.dutySession.date;
       activityEntries = result.activityEntries || activityEntries;
       closeModal();
       render();

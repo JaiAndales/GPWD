@@ -168,6 +168,12 @@ td { height: 48px; padding: 0 13px; border-top: 1px solid #f0f2ef; color: #52615
 .field-hint { color: #8b6c2c; font-size: 9px; line-height: 1.5; }
 .duty-receiver { margin: 0; color: #32443a; font-size: 12px; font-weight: 600; }
 .field input, .field select { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #dfe6e0; border-radius: 5px; outline: none; color: #27372e; background: #fff; font-size: 11px; }
+.password-input-wrap { position: relative; }
+.password-input-wrap input { padding-right: 42px; }
+.password-toggle { position: absolute; top: 50%; right: 4px; display: grid; width: 34px; height: 34px; padding: 0; place-items: center; transform: translateY(-50%); border: 0; border-radius: 4px; color: #718077; background: transparent; cursor: pointer; }
+.password-toggle:hover, .password-toggle:focus-visible { color: var(--green); background: #f1f5f2; }
+.password-toggle:focus-visible { outline: 2px solid #64917b; outline-offset: 1px; }
+.password-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 .lookup-panel .button { width: 100%; margin-top: 2px; }
 .privacy-note { display: flex; gap: 8px; margin-top: 15px; padding-top: 14px; border-top: 1px solid var(--line); color: #87938a; font-size: 9px; line-height: 1.6; }
 .privacy-note span { color: #568269; font-size: 12px; }
